@@ -15,10 +15,10 @@ app.use(express.urlencoded({ extended: true }));
 // --------------------
 // Auto-create upload directories
 // --------------------
+const uploadBase = path.join(__dirname, "../uploads"); // default outside backend
 const uploadPaths = [
-  path.join(__dirname, "uploads"),
-  path.join(__dirname, "uploads/videos"),
-  path.join(__dirname, "uploads/testimonials")
+  path.join(uploadBase, "videos"),
+  path.join(uploadBase, "testimonials")
 ];
 
 uploadPaths.forEach(dir => {
@@ -28,33 +28,53 @@ uploadPaths.forEach(dir => {
   }
 });
 
+// Serve uploads
+app.use("/uploads/videos", express.static(uploadPaths[0]));
+app.use("/uploads/testimonials", express.static(uploadPaths[1]));
+
 // --------------------
-// Static file serving
+// Auto-detect frontend folder
 // --------------------
-app.use("/uploads/videos", express.static(path.join(__dirname, "uploads/videos")));
-app.use("/uploads/testimonials", express.static(path.join(__dirname, "uploads/testimonials")));
-app.use(express.static(path.join(__dirname, "frontend")));
+let frontendPath = path.join(__dirname, "frontend");      // backend/frontend
+if (!fs.existsSync(frontendPath)) {
+  frontendPath = path.join(__dirname, "../frontend");     // ../frontend
+}
+if (!fs.existsSync(frontendPath)) {
+  console.error("Error: frontend folder not found!");
+  process.exit(1);
+}
+
+// Serve frontend static files
+app.use(express.static(frontendPath));
+
+// Optional: admin folder inside frontend
+const adminPath = path.join(frontendPath, "admin");
+if (fs.existsSync(adminPath)) {
+  app.use("/admin", express.static(adminPath));
+}
 
 // --------------------
 // API Routes
 // --------------------
-const videosRoutes = require("./routes/videos");
-app.use("/api/videos", videosRoutes);
+try {
+  const videosRoutes = require("./routes/videos");
+  app.use("/api/videos", videosRoutes);
+} catch (err) {
+  console.warn("No videos routes found:", err.message);
+}
 
-const testimonialsRoutes = require("./routes/testimonials");
-app.use("/api/testimonials", testimonialsRoutes);
+try {
+  const testimonialsRoutes = require("./routes/testimonials");
+  app.use("/api/testimonials", testimonialsRoutes);
+} catch (err) {
+  console.warn("No testimonials routes found:", err.message);
+}
 
 // --------------------
-// Admin routes (optional)
-// If you have admin HTML pages under frontend/admin
-// --------------------
-app.use("/admin", express.static(path.join(__dirname, "frontend/admin")));
-
-// --------------------
-// SPA Fallback (must come after API routes)
+// SPA Fallback
 // --------------------
 app.get("/*", (req, res) => {
-  res.sendFile(path.join(__dirname, "frontend", "index.html"));
+  res.sendFile(path.join(frontendPath, "index.html"));
 });
 
 // --------------------
@@ -63,4 +83,5 @@ app.get("/*", (req, res) => {
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Serving frontend from: ${frontendPath}`);
 });
